@@ -8,9 +8,10 @@ const cvTransfer = (() => {
   const kill = s => { if(!s)return; clearTimeout(s.timer); clearTimeout(s.ack); try{s.conn?.close()}catch{} try{s.peer?.destroy()}catch{} };
   function close(){const r=receiver;receiver=null;kill(r);const s=sender;sender=null;kill(s)}
   async function validPDF(f) {
-    if(!f || !/\.pdf$/i.test(f.name) || f.size<5 || f.size>MAX) throw Error('Chọn một file PDF hợp lệ, tối đa 10 MB.');
-    const head = new Uint8Array(await f.slice(0,5).arrayBuffer());
-    if(String.fromCharCode(...head)!=='%PDF-') throw Error('File không phải định dạng PDF hợp lệ.');
+    if(!f || f.size<5) throw Error('File PDF trống hoặc không đọc được.');
+    if(f.size>MAX) throw Error('PDF vượt quá giới hạn 10 MB.');
+    const head = new Uint8Array(await f.slice(0,1024).arrayBuffer());
+    if(!/%PDF-\d\.\d/.test(String.fromCharCode(...head))) throw Error('Không đọc được nội dung PDF. Hãy xuất lại file dưới dạng PDF.');
     return f;
   }
   function receive(onFile) {
@@ -45,8 +46,18 @@ const cvTransfer = (() => {
           if(receiving||data?.type!=='pdf')return;
           receiving=true;
           try{
-            if(typeof data.name!=='string'||data.name.length>255||!(data.bytes instanceof ArrayBuffer)||data.bytes.byteLength>MAX)throw Error('File không hợp lệ.');
-            const f=await validPDF(new File([data.bytes],data.name,{type:'application/pdf'}));
+            const raw=data.bytes;
+            // PeerJS may return a Uint8Array after reassembling large binary messages.
+            const isBuffer=Object.prototype.toString.call(raw)==='[object ArrayBuffer]';
+            const isView=ArrayBuffer.isView(raw);
+            const isBlob=Object.prototype.toString.call(raw)==='[object Blob]';
+            if(!isBuffer&&!isView&&!isBlob)throw Error('Không đọc được dữ liệu truyền từ điện thoại. Vui lòng gửi lại.');
+            const size=isBlob?raw.size:raw.byteLength;
+            if(size>MAX)throw Error('PDF vượt quá giới hạn 10 MB.');
+            let name=typeof data.name==='string'&&data.name.trim()?data.name.trim():'CV.pdf';
+            if(!/\.pdf$/i.test(name))name+='.pdf';
+            const bytes=isView?new Uint8Array(raw.buffer,raw.byteOffset,raw.byteLength):raw;
+            const f=await validPDF(new File([bytes],name,{type:'application/pdf'}));
             if(!live())return;
             onFile(f);r.completed=true;conn.send({type:'accepted',name:f.name});
             status('cvQrStatus','✓ Đã nhận CV từ điện thoại!');
