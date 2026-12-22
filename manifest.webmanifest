@@ -1,0 +1,18 @@
+{
+  "name": "Snap & Match",
+  "short_name": "Snap & Match",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f9edf2",
+  "theme_color": "#fff9f2",
+  "icons": [
+    {
+      "src": "app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
